@@ -16,17 +16,50 @@ jobs:
         run: cmake --build build
       - name: Test
         run: ctest --test-dir build --output-on-failure
+      - name: Decoder + engine tests (real FFmpeg)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev pkg-config
+          cmake -S . -B build-dec -G Ninja -DCMAKE_BUILD_TYPE=Release -DVTC_BUILD_DECODER=ON
+          cmake --build build-dec
+          mkdir clips
+          ffmpeg -loglevel error -y -f lavfi -i testsrc=size=640x360:rate=30:duration=3 -f lavfi -i sine=frequency=440:duration=3 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest clips/clip.mp4
+          ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=30:duration=3 -f lavfi -i sine=frequency=330:duration=3 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest clips/clipB.mp4
+          ffmpeg -loglevel error -y -display_rotation 90 -i clips/clip.mp4 -c copy clips/rot.mp4
+          echo "not a video" > clips/bad.txt
+          ./build-dec/vtc_decoder_test clips/clip.mp4 clips/rot.mp4
+          ./build-dec/vtc_player_test clips/clip.mp4 clips/clipB.mp4 clips/bad.txt
 
   windows:
     runs-on: windows-2022
     needs: linux-tests
+    env:
+      FFMPEG_NAME: ffmpeg-n8.1-latest-win64-lgpl-shared-8.1
     steps:
       - uses: actions/checkout@v4
+
+      - name: Download FFmpeg (LGPL, shared) and verify checksum
+        shell: pwsh
+        run: |
+          $base = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest"
+          Invoke-WebRequest "$base/$env:FFMPEG_NAME.zip" -OutFile ffmpeg.zip
+          Invoke-WebRequest "$base/checksums.sha256" -OutFile checksums.sha256
+          $line = Get-Content checksums.sha256 | Where-Object { $_ -match "\s$($env:FFMPEG_NAME)\.zip$" } | Select-Object -First 1
+          if (-not $line) { throw "no checksum entry for $env:FFMPEG_NAME" }
+          $expected = ($line -split "\s+")[0].ToLower()
+          $actual = (Get-FileHash ffmpeg.zip -Algorithm SHA256).Hash.ToLower()
+          Write-Host "sha256 $actual"
+          if ($expected -ne $actual) { throw "FFmpeg checksum mismatch: $expected vs $actual" }
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg_dl
+          $root = (Resolve-Path "ffmpeg_dl\$env:FFMPEG_NAME").Path
+          "FFMPEG_ROOT=$root" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Get-Content "$root\LICENSE.txt" -TotalCount 5
 
       - name: Configure x64
         run: >
           cmake -S . -B build64 -G "Visual Studio 17 2022" -A x64
           -DVTC_BUILD_DS=ON -DVTC_BUILD_MF=ON -DVTC_BUILD_REGISTER=ON
+          -DVTC_BUILD_CONTROLLER=ON "-DVTC_FFMPEG_ROOT=$env:FFMPEG_ROOT"
       - name: Build x64
         run: cmake --build build64 --config Release --parallel
 
@@ -40,31 +73,111 @@ jobs:
       - name: Unit tests (Windows)
         run: build64\bin\Release\vtc_tests.exe
 
-      - name: DirectShow smoke test
+      - name: Decoder + engine tests (Windows, real FFmpeg)
+        shell: pwsh
+        run: |
+          $bin = "build64\bin\Release"
+          $ff = "$env:FFMPEG_ROOT\bin\ffmpeg.exe"
+          New-Item -ItemType Directory -Force clips | Out-Null
+          & $ff -loglevel error -y -f lavfi -i testsrc=size=640x360:rate=30:duration=3 -f lavfi -i sine=frequency=440:duration=3 -c:v mpeg4 -q:v 3 -pix_fmt yuv420p -c:a aac -shortest clips\clip.mp4
+          & $ff -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=30:duration=3 -f lavfi -i sine=frequency=330:duration=3 -c:v mpeg4 -q:v 3 -pix_fmt yuv420p -c:a aac -shortest clips\clipB.mp4
+          & $ff -loglevel error -y -display_rotation 90 -i clips\clip.mp4 -c copy clips\rot.mp4
+          "not a video" | Out-File clips\bad.txt
+          Copy-Item "$env:FFMPEG_ROOT\bin\*.dll" $bin -Force
+          $p = Start-Process "$bin\vtc_decoder_test.exe" -ArgumentList "clips\clip.mp4 clips\rot.mp4" -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "decoder test failed: $($p.ExitCode)" }
+          $p = Start-Process "$bin\vtc_player_test.exe" -ArgumentList "clips\clip.mp4 clips\clipB.mp4 clips\bad.txt" -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "player test failed: $($p.ExitCode)" }
+
+      - name: DirectShow smoke test (build tree)
         shell: pwsh
         run: |
           function Run($exe, $argList) {
             $p = Start-Process -FilePath $exe -ArgumentList $argList -Wait -PassThru -NoNewWindow
             return $p.ExitCode
           }
+          $bin = "build64\bin\Release"
           try {
             New-Item -ItemType Directory -Force "$env:ProgramData\VirtualTrainingCamera" | Out-Null
-            $dll = (Resolve-Path build64\bin\Release\vtc_ds.dll).Path
-            $rc = Run "build64\bin\Release\vtc_register.exe" "regdll `"$dll`""
+            $dll = (Resolve-Path "$bin\vtc_ds.dll").Path
+            $rc = Run "$bin\vtc_register.exe" "regdll `"$dll`""
             if ($rc -ne 0) { throw "DllRegisterServer failed: $rc" }
-            $rc = Run "build64\bin\Release\vtc_register.exe" "check --ds"
+            $rc = Run "$bin\vtc_register.exe" "check --ds"
             if ($rc -ne 0) { throw "camera not visible via DirectShow: $rc" }
-            $rc = Run "build64\bin\Release\vtc_ds_smoke.exe" ""
+            $rc = Run "$bin\vtc_ds_smoke.exe" ""
             if ($rc -ne 0) { throw "ds smoke failed: $rc" }
-            # the real installer path: regsvr32
             $rc = Run "regsvr32.exe" "/s `"$dll`""
             if ($rc -ne 0) { throw "regsvr32 failed: $rc" }
-            $rc = Run "build64\bin\Release\vtc_register.exe" "unregdll `"$dll`""
-            $rc = Run "build64\bin\Release\vtc_register.exe" "check --ds"
+            $rc = Run "$bin\vtc_register.exe" "unregdll `"$dll`""
+            $rc = Run "$bin\vtc_register.exe" "check --ds"
             if ($rc -eq 0) { throw "camera still visible after unregister" }
           } finally {
             Get-ChildItem "$env:ProgramData\VirtualTrainingCamera\logs" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "== $($_.Name)"; Get-Content $_.FullName -Tail 40 }
           }
+
+      - name: Controller self-test (decode -> shared memory)
+        shell: pwsh
+        run: |
+          $bin = "build64\bin\Release"
+          Remove-Item "$env:TEMP\vtc_selftest.txt" -ErrorAction SilentlyContinue
+          $clip = (Resolve-Path clips\clip.mp4).Path
+          $p = Start-Process "$bin\vtc_controller.exe" -ArgumentList "--self-test `"$clip`"" -Wait -PassThru
+          if (Test-Path "$env:TEMP\vtc_selftest.txt") { Get-Content "$env:TEMP\vtc_selftest.txt" }
+          if ($p.ExitCode -ne 0) { throw "controller self-test failed: $($p.ExitCode)" }
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --version=6.4.3 -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          Copy-Item "$env:FFMPEG_ROOT\LICENSE.txt" installer\licenses\ffmpeg-LGPL-LICENSE.txt -Force
+          & $iscc "/DBinDir=$PWD\build64\bin\Release" "/DBinDir32=$PWD\build32\bin\Release" "/DFfmpegBin=$env:FFMPEG_ROOT\bin" "/DMyAppVersion=1.0.0" installer\vtc.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          Get-ChildItem dist
+
+      - name: Installer round trip (silent install -> check -> smoke -> uninstall)
+        shell: pwsh
+        run: |
+          function Run($exe, $argList) {
+            $p = Start-Process -FilePath $exe -ArgumentList $argList -Wait -PassThru -NoNewWindow
+            return $p.ExitCode
+          }
+          $setup = (Get-ChildItem dist\VirtualTrainingCamera-Setup-*.exe | Select-Object -First 1).FullName
+          $inst = "${env:ProgramFiles}\VirtualTrainingCamera"
+          $rc = Run $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$PWD\install.log`""
+          if ($rc -ne 0) { Get-Content install.log -Tail 60; throw "installer failed: $rc" }
+          Get-ChildItem $inst -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
+          foreach ($f in "vtc_controller.exe","vtc_register.exe","vtc_mf.dll","vtc_ds.dll","x86\vtc_ds32.dll") {
+            if (-not (Test-Path "$inst\$f")) { throw "missing after install: $f" }
+          }
+          $rc = Run "$inst\vtc_register.exe" "check --ds"
+          if ($rc -ne 0) { Get-Content install.log -Tail 60; throw "camera not visible after install: $rc" }
+          $rc = Run "$inst\vtc_register.exe" "list"
+          # smoke test against the INSTALLED camera registration
+          $rc = Run (Resolve-Path build64\bin\Release\vtc_ds_smoke.exe).Path ""
+          if ($rc -ne 0) { throw "ds smoke against installed camera failed: $rc" }
+          # self-test with the INSTALLED controller (also proves FFmpeg DLLs were shipped)
+          Remove-Item "$env:TEMP\vtc_selftest.txt" -ErrorAction SilentlyContinue
+          $clip = (Resolve-Path clips\clip.mp4).Path
+          $rc = Run "$inst\vtc_controller.exe" "--self-test `"$clip`""
+          if (Test-Path "$env:TEMP\vtc_selftest.txt") { Get-Content "$env:TEMP\vtc_selftest.txt" }
+          if ($rc -ne 0) { throw "installed controller self-test failed: $rc" }
+          $unins = (Get-ChildItem "$inst\unins*.exe" | Select-Object -First 1).FullName
+          $rc = Run $unins "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
+          Start-Sleep -Seconds 3
+          $rc = Run "build64\bin\Release\vtc_register.exe" "check --ds"
+          if ($rc -eq 0) { throw "camera still visible after uninstall" }
+          if (Test-Path "$inst\vtc_controller.exe") { throw "files remain after uninstall" }
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: VirtualTrainingCamera-Setup-${{ github.sha }}
+          path: dist/*.exe
+          if-no-files-found: error
 
       - name: Upload binaries
         uses: actions/upload-artifact@v4
