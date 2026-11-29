@@ -22,6 +22,9 @@ struct AudioOut::Impl {
   UINT32 buffer_frames = 0;
 };
 
+AudioOut::AudioOut() = default;
+AudioOut::~AudioOut() { close(); }
+
 std::vector<AudioDeviceInfo> AudioOut::list_devices() {
   std::vector<AudioDeviceInfo> out;
   const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);

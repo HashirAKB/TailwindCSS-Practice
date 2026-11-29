@@ -19,7 +19,8 @@ struct AudioDeviceInfo {
 // WASAPI shared-mode render to a chosen endpoint (normally "CABLE Input" from VB-Audio Virtual Cable).
 class AudioOut : public IAudioSink {
  public:
-  ~AudioOut() { close(); }
+  AudioOut();
+  ~AudioOut() override;
   static std::vector<AudioDeviceInfo> list_devices();
   // Empty id = system default render device.
   bool open(const std::wstring& id, std::string& error);
