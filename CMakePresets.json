@@ -1,0 +1,30 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "linux-tests",
+      "displayName": "Portable tests (Linux/macOS, needs ffmpeg dev packages for the decoder tests)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/linux-tests",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "VTC_BUILD_DECODER": "ON" }
+    },
+    {
+      "name": "x64-release",
+      "displayName": "Windows x64: controller, cameras, register tool",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build/x64",
+      "cacheVariables": {
+        "VTC_BUILD_DS": "ON", "VTC_BUILD_MF": "ON", "VTC_BUILD_REGISTER": "ON", "VTC_BUILD_CONTROLLER": "ON"
+      }
+    },
+    {
+      "name": "x86-release",
+      "displayName": "Windows x86: DirectShow camera only (for 32-bit apps)",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "Win32",
+      "binaryDir": "${sourceDir}/build/x86",
+      "cacheVariables": { "VTC_BUILD_DS": "ON", "VTC_BUILD_TESTS": "OFF" }
+    }
+  ]
+}
