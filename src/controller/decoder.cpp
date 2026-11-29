@@ -225,10 +225,23 @@ void Decoder::stop() {
 bool Decoder::finished() const {
   if (!eof_.load()) return false;
   {
-    std::lock_guard<std::mutex> lk(const_cast<std::mutex&>(vmu_));
+    std::lock_guard<std::mutex> lk(vmu_);
     if (!vq_.empty()) return false;
   }
   return !audio_ctx_ || ring_->size() == 0;
+}
+
+size_t Decoder::video_queued() const {
+  std::lock_guard<std::mutex> lk(vmu_);
+  return vq_.size();
+}
+
+bool Decoder::take_any_one(VideoFrame& out) {
+  std::lock_guard<std::mutex> lk(vmu_);
+  if (vq_.empty()) return false;
+  out = std::move(vq_.front());
+  vq_.pop_front();
+  return true;
 }
 
 bool Decoder::take_video(double clock, VideoFrame& out) {
@@ -359,6 +372,8 @@ void Decoder::handle_video(AVFrame* f) {
   // img is fit_w x fit_h now.
   VideoFrame vf;
   vf.pts = pts;
+  vf.w = ow;
+  vf.h = oh;
   vf.nv12.resize(size_t(ow) * oh * 3 / 2);
   if (fit_w == ow && fit_h == oh) {
     std::memcpy(vf.nv12.data(), img, vf.nv12.size());

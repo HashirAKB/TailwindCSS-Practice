@@ -22,6 +22,7 @@ namespace vtc {
 struct VideoFrame {
   std::vector<uint8_t> nv12;  // out_w x out_h
   double pts = 0;             // seconds from file start
+  int w = 0, h = 0;
 };
 
 struct DecoderParams {
@@ -65,6 +66,9 @@ class Decoder {
   // Returns the newest queued frame with pts <= clock (older ones are dropped).
   bool take_video(double clock, VideoFrame& out);
   bool eof() const { return eof_.load(); }
+  size_t video_queued() const;
+  // Pops the oldest queued frame regardless of its timestamp (used to show a still after seeking while paused).
+  bool take_any_one(VideoFrame& out);
   // Everything decoded, delivered and played.
   bool finished() const;
   const std::string& error() const { return error_; }
@@ -95,7 +99,7 @@ class Decoder {
   bool seeking_ = false;
 
   std::shared_ptr<AudioRing> ring_;
-  std::mutex vmu_;
+  mutable std::mutex vmu_;
   std::deque<VideoFrame> vq_;
   size_t soft_cap_ = 15, hard_cap_ = 40;
 

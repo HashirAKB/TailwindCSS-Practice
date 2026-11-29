@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "audio_ring.h"
+#include "sinks.h"
 
 namespace vtc {
 
@@ -16,23 +17,23 @@ struct AudioDeviceInfo {
 };
 
 // WASAPI shared-mode render to a chosen endpoint (normally "CABLE Input" from VB-Audio Virtual Cable).
-class AudioOut {
+class AudioOut : public IAudioSink {
  public:
   ~AudioOut() { close(); }
   static std::vector<AudioDeviceInfo> list_devices();
   // Empty id = system default render device.
   bool open(const std::wstring& id, std::string& error);
   void close();
-  bool is_open() const { return open_; }
-  int sample_rate() const { return rate_; }
+  bool is_open() const override { return open_; }
+  int sample_rate() const override { return rate_; }
   std::wstring device_name() const { return name_; }
 
   // Video audio feed (decoder ring). Consumed only while `active`.
-  void set_feed(std::shared_ptr<AudioRing> feed);
-  void set_feed_active(bool active) { feed_active_ = active; }
+  void set_feed(std::shared_ptr<AudioRing> feed) override;
+  void set_feed_active(bool active) override { feed_active_ = active; }
   // Looping background noise.
-  void set_noise(std::shared_ptr<const NoiseTrack> noise);
-  void set_mix(bool use_video, bool use_noise, float video_volume, float noise_volume);
+  void set_noise(std::shared_ptr<const NoiseTrack> noise) override;
+  void set_mix(bool use_video, bool use_noise, float video_volume, float noise_volume) override;
 
  private:
   void run();
