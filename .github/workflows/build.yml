@@ -27,8 +27,8 @@ jobs:
           ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=30:duration=3 -f lavfi -i sine=frequency=330:duration=3 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest clips/clipB.mp4
           ffmpeg -loglevel error -y -display_rotation 90 -i clips/clip.mp4 -c copy clips/rot.mp4
           echo "not a video" > clips/bad.txt
-          ./build-dec/vtc_decoder_test clips/clip.mp4 clips/rot.mp4
-          ./build-dec/vtc_player_test clips/clip.mp4 clips/clipB.mp4 clips/bad.txt
+          ./build-dec/bin/vtc_decoder_test clips/clip.mp4 clips/rot.mp4
+          ./build-dec/bin/vtc_player_test clips/clip.mp4 clips/clipB.mp4 clips/bad.txt
 
   windows:
     runs-on: windows-2022
