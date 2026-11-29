@@ -1,5 +1,7 @@
 # Microsoft DirectShow base classes (vendored from microsoft/Windows-classic-samples, MIT).
 file(GLOB BC_SRC CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
+# Not needed for a source filter; videoctl depends on DirectDraw helpers (ddmm.h) we do not vendor.
+list(FILTER BC_SRC EXCLUDE REGEX "(videoctl|winctrl)\\.cpp$")
 add_library(baseclasses STATIC ${BC_SRC})
 target_include_directories(baseclasses PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(baseclasses PUBLIC _WIN32_WINNT=0x0A00 WINVER=0x0A00)

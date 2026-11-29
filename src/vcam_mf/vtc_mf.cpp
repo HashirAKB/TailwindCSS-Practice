@@ -4,9 +4,6 @@
 // class; vtc_register.exe creates the system-wide virtual camera pointing at this CLSID.
 // Frames come from the shared frame buffer written by the controller.
 #include <windows.h>
-#include <ks.h>
-#include <ksmedia.h>
-#include <ksproxy.h>
 #include <mfapi.h>
 #include <mferror.h>
 #include <mfidl.h>
@@ -30,6 +27,14 @@
 using namespace vtc;
 
 namespace {
+
+// IKsControl declared locally (ABI-identical to ksproxy.h; pointer params kept opaque).
+constexpr GUID kIidKsControl = {0x28f54685, 0x06fd, 0x11d2, {0xb2, 0x7a, 0x00, 0xa0, 0xc9, 0x22, 0x31, 0x96}};
+struct __declspec(novtable) IKsControl : public IUnknown {
+  virtual HRESULT STDMETHODCALLTYPE KsProperty(void* property, ULONG property_len, LPVOID data, ULONG data_len, ULONG* returned) = 0;
+  virtual HRESULT STDMETHODCALLTYPE KsMethod(void* method, ULONG method_len, LPVOID data, ULONG data_len, ULONG* returned) = 0;
+  virtual HRESULT STDMETHODCALLTYPE KsEvent(void* event, ULONG event_len, LPVOID data, ULONG data_len, ULONG* returned) = 0;
+};
 
 std::atomic<long> g_objects{0};
 std::atomic<long> g_locks{0};
@@ -342,7 +347,7 @@ class MediaSource final : public IMFMediaSourceEx, public IMFGetService, public 
         riid == IID_IMFMediaSourceEx)
       *ppv = static_cast<IMFMediaSourceEx*>(this);
     else if (riid == IID_IMFGetService) *ppv = static_cast<IMFGetService*>(this);
-    else if (riid == IID_IKsControl) *ppv = static_cast<IKsControl*>(this);
+    else if (riid == kIidKsControl) *ppv = static_cast<IKsControl*>(this);
     else { *ppv = nullptr; return E_NOINTERFACE; }
     AddRef();
     return S_OK;
@@ -425,13 +430,13 @@ class MediaSource final : public IMFMediaSourceEx, public IMFGetService, public 
   STDMETHODIMP GetService(REFGUID, REFIID, LPVOID*) override { return MF_E_UNSUPPORTED_SERVICE; }
 
   // IKsControl: no camera-control properties.
-  STDMETHODIMP KsProperty(PKSPROPERTY, ULONG, LPVOID, ULONG, ULONG*) override {
+  STDMETHODIMP KsProperty(void*, ULONG, LPVOID, ULONG, ULONG*) override {
     return HRESULT_FROM_WIN32(ERROR_SET_NOT_FOUND);
   }
-  STDMETHODIMP KsMethod(PKSMETHOD, ULONG, LPVOID, ULONG, ULONG*) override {
+  STDMETHODIMP KsMethod(void*, ULONG, LPVOID, ULONG, ULONG*) override {
     return HRESULT_FROM_WIN32(ERROR_SET_NOT_FOUND);
   }
-  STDMETHODIMP KsEvent(PKSEVENT, ULONG, LPVOID, ULONG, ULONG*) override {
+  STDMETHODIMP KsEvent(void*, ULONG, LPVOID, ULONG, ULONG*) override {
     return HRESULT_FROM_WIN32(ERROR_SET_NOT_FOUND);
   }
 
