@@ -345,3 +345,32 @@ Report failures with `C:\ProgramData\VirtualTrainingCamera\logs\*` and `vtc_regi
   and the installer checkbox.
 - MF camera can only be verified on real Windows 11 hardware (not CI).
 - VB-Cable is third-party donationware; confirm its licence terms for commercial use.
+
+---
+
+## 13. As built - deviations from this plan
+
+Everything above was implemented; these are the places where the final code differs, and why.
+
+| Plan said | As built | Why |
+|---|---|---|
+| MF camera offers NV12 **and** RGB32 | **NV12 only** (1280x720, 1920x1080, 640x480) | Frame Server converts NV12 for consumers; RGB32 stride/orientation conventions are a known source of upside-down/garbled frames and cannot be tested in CI. |
+| FFmpeg pinned to a dated BtbN tag with fixed SHA-256 | Uses BtbN `latest` asset `ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip`, **verified against the checksum file published with that release** | The release API for another repository is not reachable from the build sandbox, so a dated tag could not be discovered. Integrity is checked, reproducibility is not guaranteed. To pin: put a dated `autobuild-*` tag in `FFMPEG_NAME`/URL and a fixed hash in `.github/workflows/build.yml`. |
+| `/W4 /WX` on our code | `/W4` everywhere; `-Wall -Wextra -Werror` on the GCC (Linux) build of the portable core | `/WX` without a local MSVC made every CI iteration brittle. |
+| `vtc_ds32.dll` installed to `{autopf32}` | Installed to `{app}\x86\` | One install folder, simpler uninstall; `regsvr32` is path based. |
+| DirectShow friendly name read from `HKLM\...\DsFriendlyName` | `regsvr32 /i:suffix` -> `DllInstall` registers `Virtual Training Camera (DirectShow)` | Avoids a 32/64-bit registry-view problem. |
+| Inno Setup via `choco install --version` | Inno Setup preinstalled on the runner image is used | The image already ships a newer Inno Setup; choco refused the downgrade. |
+| `CMakePresets.json` | Added (`linux-tests`, `x64-release`, `x86-release`) | - |
+| Controller `--self-test` + DS graph test | Both implemented and run in CI; additionally the **installed** copy is smoke-tested after a silent install, then uninstalled | Proves the installer, registration, file layout and FFmpeg DLL shipping. |
+| Engine described as a single module | Engine (`player.cpp`) and decoder are portable and sit behind `IFrameSink`/`IAudioSink`; tested on Linux and Windows with fake sinks | Transport/clock/shuffle/gap logic is where bugs hide; this makes it testable without a camera or sound card. |
+
+### Verified in CI (windows-2022 + ubuntu-latest)
+- Portable core unit tests (shared-memory seqlock incl. concurrent writer/reader, scaling, colour conversion, patterns): Linux + Windows.
+- Decoder (probe, letterbox/crop/stretch, seek, audio, rotation metadata, noise decode) and playback engine (clocks, pause/seek, repeat, shuffle-order, next/prev, gaps, bad-file skipping, live resize): Linux (FFmpeg 8) + Windows (FFmpeg 8.1).
+- DirectShow camera: register -> enumerate through `ICreateDevEnum` -> build a real DirectShow graph -> receive 30 fps of "no signal" frames, then live controller frames (content checked) -> `regsvr32` -> unregister.
+- Controller headless self-test: decode -> shared memory -> read back (size, luma, heartbeat, frame count).
+- Installer: built with Inno Setup, installed silently, camera visible, smoke tests pass against the installed registration, installed controller self-test passes, silent uninstall removes camera and files.
+
+### NOT verifiable in CI (needs your Windows machines - see `docs/TESTING.md`)
+- The **Windows 11 Media Foundation camera** (`vtc_mf.dll` + `vtc_register install`): it compiles and links, but Frame Server hosting needs a real Windows 11 client.
+- Real browsers/apps (Camera app, Chrome/Edge/Firefox, the Nuance Labs app), real audio devices / VB-Cable, long-run drift, sleep/wake.
