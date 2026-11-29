@@ -98,6 +98,7 @@ int run_self_test(const std::wstring& clip) {
   Player player(&sink, nullptr);
   player.start();
   PlayerConfig cfg;
+  cfg.repeat = RepeatMode::All;  // the test clip may be shorter than the observation window
   player.set_config(cfg);
   player.set_playlist({wide_to_utf8(clip)});
   player.play(0);
