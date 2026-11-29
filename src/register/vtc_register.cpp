@@ -159,6 +159,29 @@ int wmain(int argc, wchar_t** argv) {
   int rc = 0;
   if (cmd == L"install") rc = cmd_install();
   else if (cmd == L"uninstall") rc = cmd_uninstall();
+  else if (cmd == L"regdll" || cmd == L"unregdll") {
+    // Diagnostic: load a camera DLL and call DllRegisterServer / DllUnregisterServer directly.
+    if (argc < 3) { std::puts("usage: vtc_register regdll <dll> [suffix]"); rc = 2; }
+    else {
+      HMODULE m = LoadLibraryW(argv[2]);
+      if (!m) { std::fprintf(stderr, "LoadLibrary failed: %lu\n", GetLastError()); rc = 1; }
+      else {
+        using Fn = HRESULT(STDAPICALLTYPE*)();
+        using InstallFn = HRESULT(STDAPICALLTYPE*)(BOOL, PCWSTR);
+        auto fn = reinterpret_cast<Fn>(GetProcAddress(m, cmd == L"regdll" ? "DllRegisterServer" : "DllUnregisterServer"));
+        const HRESULT hr = fn ? fn() : HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND);
+        std::printf("%s -> 0x%08lx\n", cmd == L"regdll" ? "DllRegisterServer" : "DllUnregisterServer", hr);
+        rc = FAILED(hr) ? 1 : 0;
+        if (rc == 0 && cmd == L"regdll" && argc >= 4) {
+          auto inst = reinterpret_cast<InstallFn>(GetProcAddress(m, "DllInstall"));
+          const HRESULT h2 = inst ? inst(TRUE, argv[3]) : E_NOTIMPL;
+          std::printf("DllInstall(%ls) -> 0x%08lx\n", argv[3], h2);
+          rc = FAILED(h2) ? 1 : 0;
+        }
+        FreeLibrary(m);
+      }
+    }
+  }
   else if (cmd == L"list") { cmd_check(true, true, false); rc = 0; }
   else if (cmd == L"check") {
     bool mf = false, ds = false;
@@ -169,7 +192,7 @@ int wmain(int argc, wchar_t** argv) {
     if (!mf && !ds) { mf = is_windows_11(); ds = true; }
     rc = cmd_check(mf, ds, false);
   } else {
-    std::puts("usage: vtc_register install | uninstall | list | check [--mf] [--ds]");
+    std::puts("usage: vtc_register install | uninstall | list | check [--mf] [--ds] | regdll <dll> [suffix] | unregdll <dll>");
     rc = 2;
   }
   MFShutdown();
