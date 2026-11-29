@@ -38,7 +38,7 @@ jobs:
         run: cmake --build build32 --config Release --parallel --target vtc_ds
 
       - name: Unit tests (Windows)
-        run: build64\Release\vtc_tests.exe
+        run: build64\bin\Release\vtc_tests.exe
 
       - name: DirectShow smoke test
         shell: pwsh
@@ -49,18 +49,18 @@ jobs:
           }
           try {
             New-Item -ItemType Directory -Force "$env:ProgramData\VirtualTrainingCamera" | Out-Null
-            $dll = (Resolve-Path build64\Release\vtc_ds.dll).Path
-            $rc = Run "build64\Release\vtc_register.exe" "regdll `"$dll`""
+            $dll = (Resolve-Path build64\bin\Release\vtc_ds.dll).Path
+            $rc = Run "build64\bin\Release\vtc_register.exe" "regdll `"$dll`""
             if ($rc -ne 0) { throw "DllRegisterServer failed: $rc" }
-            $rc = Run "build64\Release\vtc_register.exe" "check --ds"
+            $rc = Run "build64\bin\Release\vtc_register.exe" "check --ds"
             if ($rc -ne 0) { throw "camera not visible via DirectShow: $rc" }
-            $rc = Run "build64\Release\vtc_ds_smoke.exe" ""
+            $rc = Run "build64\bin\Release\vtc_ds_smoke.exe" ""
             if ($rc -ne 0) { throw "ds smoke failed: $rc" }
             # the real installer path: regsvr32
             $rc = Run "regsvr32.exe" "/s `"$dll`""
             if ($rc -ne 0) { throw "regsvr32 failed: $rc" }
-            $rc = Run "build64\Release\vtc_register.exe" "unregdll `"$dll`""
-            $rc = Run "build64\Release\vtc_register.exe" "check --ds"
+            $rc = Run "build64\bin\Release\vtc_register.exe" "unregdll `"$dll`""
+            $rc = Run "build64\bin\Release\vtc_register.exe" "check --ds"
             if ($rc -eq 0) { throw "camera still visible after unregister" }
           } finally {
             Get-ChildItem "$env:ProgramData\VirtualTrainingCamera\logs" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "== $($_.Name)"; Get-Content $_.FullName -Tail 40 }
@@ -71,6 +71,6 @@ jobs:
         with:
           name: binaries-${{ github.sha }}
           path: |
-            build64/Release/*.exe
-            build64/Release/*.dll
-            build32/Release/*.dll
+            build64/bin/Release/*.exe
+            build64/bin/Release/*.dll
+            build32/bin/Release/*.dll
