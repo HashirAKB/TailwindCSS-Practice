@@ -1,0 +1,60 @@
+cmake_minimum_required(VERSION 3.24)
+project(VirtualTrainingCamera VERSION 1.0.0 LANGUAGES C CXX)
+
+option(VTC_BUILD_TESTS "Build portable unit tests" ON)
+option(VTC_BUILD_CONTROLLER "Build controller (Windows)" OFF)
+option(VTC_BUILD_MF "Build Media Foundation camera (Windows)" OFF)
+option(VTC_BUILD_DS "Build DirectShow camera (Windows)" OFF)
+option(VTC_BUILD_REGISTER "Build registration tool (Windows)" OFF)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+if(MSVC)
+  # Static MSVC runtime everywhere: no VC++ redistributable needed on the target PC.
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+  add_compile_options(/utf-8 /permissive- /Zc:__cplusplus)
+  add_compile_definitions(UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
+endif()
+
+add_library(vtc_common STATIC
+  src/common/shared_frame.cpp
+  src/common/nv12_scale.cpp
+  src/common/convert.cpp
+  src/common/test_pattern.cpp)
+target_include_directories(vtc_common PUBLIC src/common)
+if(MSVC)
+  target_compile_options(vtc_common PRIVATE /W4)
+elseif(NOT WIN32)
+  target_compile_options(vtc_common PRIVATE -Wall -Wextra -Werror)
+  find_package(Threads REQUIRED)
+endif()
+
+if(VTC_BUILD_TESTS)
+  enable_testing()
+  add_executable(vtc_tests tests/test_main.cpp)
+  target_link_libraries(vtc_tests PRIVATE vtc_common)
+  if(NOT WIN32)
+    target_link_libraries(vtc_tests PRIVATE Threads::Threads)
+  endif()
+  add_test(NAME vtc_tests COMMAND vtc_tests)
+endif()
+
+if(WIN32)
+  add_subdirectory(src/win)
+  if(VTC_BUILD_DS)
+    add_subdirectory(third_party/baseclasses)
+    add_subdirectory(src/vcam_ds)
+  endif()
+  if(VTC_BUILD_MF)
+    add_subdirectory(src/vcam_mf)
+  endif()
+  if(VTC_BUILD_REGISTER)
+    add_subdirectory(src/register)
+  endif()
+  if(VTC_BUILD_CONTROLLER)
+    add_subdirectory(src/controller)
+  endif()
+endif()

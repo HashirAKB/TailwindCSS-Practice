@@ -1,0 +1,6 @@
+add_library(vtc_win STATIC shared_mapping.cpp log.cpp frame_source.cpp)
+target_include_directories(vtc_win PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src/common)
+target_link_libraries(vtc_win PUBLIC vtc_common advapi32 shell32 ole32)
+if(MSVC)
+  target_compile_options(vtc_win PRIVATE /W4)
+endif()

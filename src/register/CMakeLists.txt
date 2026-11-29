@@ -1,0 +1,5 @@
+add_executable(vtc_register vtc_register.cpp)
+target_link_libraries(vtc_register PRIVATE vtc_win mfplat mf mfuuid strmiids ole32 oleaut32 advapi32)
+if(MSVC)
+  target_compile_options(vtc_register PRIVATE /W4)
+endif()

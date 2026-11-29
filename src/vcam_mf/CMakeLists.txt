@@ -1,0 +1,5 @@
+add_library(vtc_mf SHARED vtc_mf.cpp vtc_mf.def)
+target_link_libraries(vtc_mf PRIVATE vtc_win mfplat mfuuid mf propsys ole32 advapi32 runtimeobject winmm)
+if(MSVC)
+  target_compile_options(vtc_mf PRIVATE /W4)
+endif()
