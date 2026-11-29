@@ -295,11 +295,11 @@ class App {
     std::vector<uint8_t> nv12;
     int w = 0, h = 0;
     if (!player_->copy_preview(nv12, w, h, preview_seen_)) return;
-    std::vector<uint8_t> small(nv12_size(kPreviewW, kPreviewH));
-    scale_nv12_letterbox(nv12.data(), uint32_t(w), uint32_t(h), small.data(), kPreviewW, kPreviewH);
+    std::vector<uint8_t> thumb(nv12_size(kPreviewW, kPreviewH));
+    scale_nv12_letterbox(nv12.data(), uint32_t(w), uint32_t(h), thumb.data(), kPreviewW, kPreviewH);
     D3D11_MAPPED_SUBRESOURCE m;
     if (SUCCEEDED(g_ctx->Map(preview_tex_, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-      nv12_to_bgra(small.data(), kPreviewW, kPreviewH, static_cast<uint8_t*>(m.pData), m.RowPitch);
+      nv12_to_bgra(thumb.data(), kPreviewW, kPreviewH, static_cast<uint8_t*>(m.pData), m.RowPitch);
       g_ctx->Unmap(preview_tex_, 0);
     }
   }
