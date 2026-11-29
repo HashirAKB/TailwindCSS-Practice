@@ -136,7 +136,7 @@ jobs:
       - name: Build installer
         shell: pwsh
         run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          $iscc = $env:ISCC
           Copy-Item "$env:FFMPEG_ROOT\LICENSE.txt" installer\licenses\ffmpeg-LGPL-LICENSE.txt -Force
           & $iscc "/DBinDir=$PWD\build64\bin\Release" "/DBinDir32=$PWD\build32\bin\Release" "/DFfmpegBin=$env:FFMPEG_ROOT\bin" "/DMyAppVersion=1.0.0" installer\vtc.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
