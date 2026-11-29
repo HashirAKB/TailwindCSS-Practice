@@ -9,9 +9,10 @@ namespace vtc {
 
 std::vector<std::wstring> load_m3u8(const std::wstring& file) {
   std::vector<std::wstring> out;
-  std::ifstream f(std::filesystem::path(file));
+  const std::filesystem::path file_path(file);
+  std::ifstream f(file_path);
   std::string line;
-  const std::filesystem::path base = std::filesystem::path(file).parent_path();
+  const std::filesystem::path base = file_path.parent_path();
   bool first = true;
   while (std::getline(f, line)) {
     if (first && line.size() >= 3 && (unsigned char)line[0] == 0xEF && (unsigned char)line[1] == 0xBB && (unsigned char)line[2] == 0xBF) line.erase(0, 3);
