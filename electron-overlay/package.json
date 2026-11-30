@@ -1,0 +1,13 @@
+{
+  "name": "electron-overlay",
+  "version": "1.0.0",
+  "description": "Overlay BrowserWindow that stays hidden from the taskbar/Alt+Tab/Task Manager apps list and from screen capture, while remaining fully interactive.",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^33.0.0"
+  }
+}
