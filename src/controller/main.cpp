@@ -46,6 +46,7 @@ struct Cli {
   bool exit_when_done = false;
   std::wstring self_test;         // clip path
   bool no_audio = false;
+  bool debug = false;             // normal window (taskbar + Alt+Tab) when true
   std::vector<std::wstring> files;  // bare arguments
 };
 
@@ -67,6 +68,7 @@ Cli parse_cli() {
     else if (a == L"--exit-when-done") c.exit_when_done = true;
     else if (a == L"--self-test") c.self_test = val();
     else if (a == L"--no-audio") c.no_audio = true;
+    else if (a == L"--debug") c.debug = true;
     else if (!a.empty() && a[0] != L'-') c.files.push_back(a);
   }
   LocalFree(argv);
@@ -657,12 +659,29 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
   ImGui_ImplWin32_EnableDpiAwareness();
   WNDCLASSEXW wc{sizeof(wc), CS_CLASSDC, WndProc, 0, 0, hInst, LoadIconW(nullptr, IDI_APPLICATION), LoadCursorW(nullptr, IDC_ARROW), nullptr, nullptr, L"VtcController", nullptr};
   RegisterClassExW(&wc);
-  HWND hwnd = CreateWindowW(wc.lpszClassName, L"Virtual Training Camera - Controller", WS_OVERLAPPEDWINDOW, 100, 60, 1180, 860, nullptr, nullptr, hInst, nullptr);
+
+  // Overlay-style window (no taskbar button) unless --debug is passed.
+  // WS_EX_TOOLWINDOW keeps the window out of the taskbar and most Alt+Tab lists.
+  DWORD exStyle = cli.debug ? 0 : WS_EX_TOOLWINDOW;
+  HWND hwnd = CreateWindowExW(exStyle, wc.lpszClassName, L"Virtual Training Camera - Controller",
+                              WS_OVERLAPPEDWINDOW, 100, 60, 1180, 860, nullptr, nullptr, hInst, nullptr);
   if (!create_device(hwnd)) {
     MessageBoxW(nullptr, L"Could not create a Direct3D 11 device.", L"Virtual Training Camera", MB_OK | MB_ICONERROR);
     return 2;
   }
   DragAcceptFiles(hwnd, TRUE);
+
+  if (!cli.debug) {
+    // Keep the window above other windows.
+    SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+
+    // Exclude window contents from most screen-capture / recording APIs (Win10 2004+).
+#ifndef WDA_EXCLUDEFROMCAPTURE
+#define WDA_EXCLUDEFROMCAPTURE 0x00000011
+#endif
+    SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+  }
+
   ShowWindow(hwnd, cli.minimized ? SW_SHOWMINNOACTIVE : SW_SHOWDEFAULT);
   UpdateWindow(hwnd);
 
